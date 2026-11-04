@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# listas e chave do TMDB embutidas no APK (não vão para o git)
+lists.properties
+dist/

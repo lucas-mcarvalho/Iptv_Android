@@ -1,0 +1,8 @@
+# Copie para lists.properties. As listas abaixo já vêm no APK (dá para adicionar outras nas Configurações).
+# list.N.name / list.N.url, começando em 1.
+list.1.name=Minha lista
+list.1.url=http://exemplo.com/lista.m3u
+# O que usar da lista: all (tudo), live (só canais), vod (filmes e séries) ou series (só séries).
+list.1.content=all
+# Opcional: chave do TMDB (v3) ou token de leitura (v4) para sinopse, direção e elenco.
+tmdb.key=
