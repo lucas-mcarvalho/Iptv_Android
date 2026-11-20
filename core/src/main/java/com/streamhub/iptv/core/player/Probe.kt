@@ -21,7 +21,7 @@ private fun resolution(w: Int, h: Int) = when {
     else -> "SD (${h}p)"
 }
 
-private fun codec(mime: String?) = when (mime) {
+internal fun codec(mime: String?) = when (mime) {
     MimeTypes.VIDEO_H265 -> "HEVC"
     MimeTypes.VIDEO_H264 -> "H.264"
     MimeTypes.VIDEO_AV1 -> "AV1"
@@ -33,7 +33,7 @@ private fun codec(mime: String?) = when (mime) {
     else -> mime?.substringAfter('/')?.uppercase()
 }
 
-private fun lang(l: String?) = when (l?.lowercase()?.take(2)) {
+internal fun lang(l: String?) = when (l?.lowercase()?.take(2)) {
     null, "", "un" -> null
     "pt" -> "Português"
     "en" -> "Inglês"
@@ -49,7 +49,10 @@ private fun lang(l: String?) = when (l?.lowercase()?.take(2)) {
 
 /** Lê só o cabeçalho do vídeo (sem tocar). `null` se não der para ler (formato desconhecido ou fora do ar). */
 @UnstableApi
-suspend fun probe(context: Context, http: OkHttpClient, url: String): FileInfo? = suspendCancellableCoroutine { cont ->
+suspend fun probe(context: Context, http: OkHttpClient, url: String): FileInfo? {
+    // itens de portal Stalker só têm endereço tocável depois do create_link; não dá para ler o cabeçalho antes
+    if (url.startsWith("stalker:")) return null
+    return suspendCancellableCoroutine { cont ->
     val future = MetadataRetriever.retrieveMetadata(
         DefaultMediaSourceFactory(context).setDataSourceFactory(OkHttpDataSource.Factory(http)),
         MediaItem.fromUri(url),
@@ -79,5 +82,6 @@ suspend fun probe(context: Context, http: OkHttpClient, url: String): FileInfo? 
         }
         if (cont.isActive) cont.resume(info)
     }, { it.run() })
-    cont.invokeOnCancellation { future.cancel(true) }
+        cont.invokeOnCancellation { future.cancel(true) }
+    }
 }

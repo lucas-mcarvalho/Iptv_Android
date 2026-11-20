@@ -124,12 +124,26 @@ class Repository(context: Context) {
 
     fun refreshNow(id: Long? = null) = scope.launch { refresh(dao.sourceList().filter { id == null || it.id == id }) }
 
-    suspend fun addList(name: String, url: String, content: Content = Content.ALL): String? {
+    suspend fun addList(name: String, url: String, content: Content = Content.ALL, type: SourceType = SourceType.M3U, mac: String = ""): String? {
         val u = url.trim()
         if (!(u.startsWith("http://") || u.startsWith("https://"))) return "O endereço precisa começar com http:// ou https://"
-        val id = dao.insertSource(SourceRow(name = name.trim().ifEmpty { "Lista" }, url = u, content = content.name))
+        val m = mac.trim().uppercase()
+        if (type == SourceType.STALKER && !Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$").matches(m)) {
+            return "Informe um MAC válido, ex.: 00:1A:79:XX:XX:XX"
+        }
+        val id = dao.insertSource(SourceRow(name = name.trim().ifEmpty { "Lista" }, url = u, content = content.name, type = type.name, mac = m))
         scope.launch { refresh(listOfNotNull(dao.source(id))) }
         return null
+    }
+
+    /** Resolve a URL real de um item de portal Stalker (`stalker://…`) na hora de tocar. Síncrono: roda na thread de carga do player. */
+    fun resolveStalker(uri: String): String {
+        val parsed = android.net.Uri.parse(uri)
+        val id = parsed.lastPathSegment?.toLongOrNull() ?: throw java.io.IOException("item inválido")
+        val type = parsed.getQueryParameter("t") ?: "vod"
+        val cmd = parsed.getQueryParameter("c") ?: throw java.io.IOException("item sem endereço")
+        val src = kotlinx.coroutines.runBlocking { dao.source(id) } ?: throw java.io.IOException("a lista foi removida")
+        return Stalker.createLink(http, src.url, src.mac, type, cmd)
     }
 
     /** Muda o que se aproveita da lista e baixa de novo (o catálogo só troca quando a carga termina). */
@@ -185,19 +199,28 @@ class Repository(context: Context) {
         if (kind == Kind.SERIES) splitShow(key)?.let { (s, k) -> dao.show(s, k)?.toItem() } else dao.entryByUrl(key)?.toItem()
     }
 
-    suspend fun details(item: Item): Details = withContext(Dispatchers.IO) {
-        val versions: List<Item>
-        val rawName: String
-        if (item.kind == Kind.SERIES) {
-            val (s, k) = splitShow(item.key) ?: return@withContext Details(item, item.name, item.year, listOf(item), null, tmdb.configured, null)
-            val vkey = dao.showVkey(s, k)
-            versions = (if (vkey.isNullOrEmpty()) emptyList() else dao.showVersions(vkey).map { it.toItem() }).ifEmpty { listOf(item) }
-            rawName = item.name
-        } else {
-            val vkey = dao.vkeyOfUrl(item.key)
-            versions = (if (vkey.isNullOrEmpty()) emptyList() else dao.movieVersions(vkey).map { it.toItem() }).ifEmpty { listOf(item) }
-            rawName = dao.nameOfUrl(item.key) ?: item.name
+    /** Versões do mesmo título (ex.: 4K, 1080p, Legendado). Sempre traz ao menos o próprio item. */
+    suspend fun versions(item: Item): List<Item> = withContext(Dispatchers.IO) {
+        when (item.kind) {
+            Kind.SERIES -> {
+                val (s, k) = splitShow(item.key) ?: return@withContext listOf(item)
+                val vkey = dao.showVkey(s, k)
+                (if (vkey.isNullOrEmpty()) emptyList() else dao.showVersions(vkey).map { it.toItem() }).ifEmpty { listOf(item) }
+            }
+            Kind.MOVIE -> {
+                val vkey = dao.vkeyOfUrl(item.key)
+                (if (vkey.isNullOrEmpty()) emptyList() else dao.movieVersions(vkey).map { it.toItem() }).ifEmpty { listOf(item) }
+            }
+            Kind.LIVE -> listOf(item)
         }
+    }
+
+    suspend fun details(item: Item): Details = withContext(Dispatchers.IO) {
+        if (item.kind == Kind.SERIES && splitShow(item.key) == null) {
+            return@withContext Details(item, item.name, item.year, listOf(item), null, tmdb.configured, null)
+        }
+        val versions = versions(item)
+        val rawName = if (item.kind == Kind.SERIES) item.name else (dao.nameOfUrl(item.key) ?: item.name)
         val title = Catalog.tags(item.name).base
         val year = Catalog.year(rawName) ?: item.year
         var info: Info? = null
