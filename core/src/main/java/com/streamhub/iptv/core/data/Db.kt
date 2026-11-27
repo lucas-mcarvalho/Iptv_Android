@@ -33,7 +33,20 @@ data class SourceRow(
     val error: String? = null,
     /** O que aproveitar da lista: ver [Content]. */
     @ColumnInfo(defaultValue = "ALL") val content: String = Content.ALL.name,
+    /** Formato da fonte: ver [SourceType]. */
+    @ColumnInfo(defaultValue = "M3U") val type: String = SourceType.M3U.name,
+    /** MAC do decodificador (só portais Stalker/MAG), ex.: 00:1A:79:XX:XX:XX. */
+    @ColumnInfo(defaultValue = "") val mac: String = "",
 )
+
+/** Formato da fonte: arquivo M3U (link direto) ou portal Stalker/MAG (portal + MAC). */
+enum class SourceType {
+    M3U, STALKER;
+
+    companion object {
+        fun of(s: String?) = entries.firstOrNull { it.name == s } ?: M3U
+    }
+}
 
 /** O que aproveitar de uma lista (listas mistas trazem canais, filmes e séries juntos). */
 enum class Content(val label: String, val kinds: Set<String>) {
@@ -304,7 +317,7 @@ interface CatalogDao {
 
 data class EpisodeRow(val name: String, val url: String, val season: Int, val episode: Int)
 
-@Database(entities = [SourceRow::class, EntryRow::class, ShowRow::class, SavedRow::class, ProgressRow::class, MetaRow::class], version = 2)
+@Database(entities = [SourceRow::class, EntryRow::class, ShowRow::class, SavedRow::class, ProgressRow::class, MetaRow::class], version = 3)
 abstract class IptvDb : RoomDatabase() {
     abstract fun dao(): CatalogDao
 
@@ -312,11 +325,19 @@ abstract class IptvDb : RoomDatabase() {
         fun open(context: Context): IptvDb =
             Room.databaseBuilder(context, IptvDb::class.java, "iptv.db")
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(object : Migration(1, 2) {
-                    override fun migrate(db: SupportSQLiteDatabase) {
-                        db.execSQL("ALTER TABLE source ADD COLUMN content TEXT NOT NULL DEFAULT 'ALL'")
-                    }
-                })
+                .addMigrations(
+                    object : Migration(1, 2) {
+                        override fun migrate(db: SupportSQLiteDatabase) {
+                            db.execSQL("ALTER TABLE source ADD COLUMN content TEXT NOT NULL DEFAULT 'ALL'")
+                        }
+                    },
+                    object : Migration(2, 3) {
+                        override fun migrate(db: SupportSQLiteDatabase) {
+                            db.execSQL("ALTER TABLE source ADD COLUMN type TEXT NOT NULL DEFAULT 'M3U'")
+                            db.execSQL("ALTER TABLE source ADD COLUMN mac TEXT NOT NULL DEFAULT ''")
+                        }
+                    },
+                )
                 .build()
     }
 }

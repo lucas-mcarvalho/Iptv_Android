@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.streamhub.iptv.core.data.Content
+import com.streamhub.iptv.core.data.SourceType
 import com.streamhub.iptv.core.data.SyncProgress
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -90,6 +91,8 @@ fun SettingsScreen(actions: Actions) {
     val error by repo.syncError.collectAsState()
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
+    var mac by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(SourceType.M3U) }
     var content by remember { mutableStateOf(Content.ALL) }
     var key by remember { mutableStateOf("") }
     var keyStatus by remember { mutableStateOf(if (repo.tmdbKey.isNotBlank()) "Chave configurada." else if (repo.tmdbFromBuild) "Chave incluída no app." else "Nenhuma chave configurada.") }
@@ -122,19 +125,36 @@ fun SettingsScreen(actions: Actions) {
             error?.let { Text(it, color = Color(0xFFF87171), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
             Heading("Adicionar nova lista")
             Column(Modifier.widthIn(max = 760.dp)) {
+                Text("Formato:", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Lista M3U", { type = SourceType.M3U }, selected = type == SourceType.M3U, small = true)
+                    PillButton("Portal Stalker/MAG", { type = SourceType.STALKER }, selected = type == SourceType.STALKER, small = true)
+                }
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nome (ex.: Minha IPTV)") })
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Link M3U (http://…)") })
+                if (type == SourceType.M3U) {
+                    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Link M3U (http://…)") })
+                } else {
+                    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Portal (http://host:porta/c/)") })
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(mac, { mac = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("MAC (00:1A:79:XX:XX:XX)") })
+                }
                 Spacer(Modifier.height(10.dp))
                 ContentPicker(content) { content = it }
                 Spacer(Modifier.height(10.dp))
                 PillButton("Adicionar lista", {
                     scope.launch {
-                        val err = repo.addList(name, url, content)
-                        if (err != null) actions.toast(err) else { actions.toast("Lista adicionada; carregando…"); name = ""; url = "" }
+                        val err = repo.addList(name, url, content, type, mac)
+                        if (err != null) actions.toast(err) else { actions.toast("Lista adicionada; carregando…"); name = ""; url = ""; mac = "" }
                     }
                 }, primary = true, icon = { Icon(Icons.Filled.Add, null, tint = Color.White) })
-                Text("Use apenas listas que você tem direito de assistir.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    if (type == SourceType.STALKER) "Use apenas o seu portal e o seu MAC. Suporta filmes e canais ao vivo."
+                    else "Use apenas listas que você tem direito de assistir.",
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
+                )
             }
         }
 
