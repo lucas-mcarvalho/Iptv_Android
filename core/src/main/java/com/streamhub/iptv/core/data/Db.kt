@@ -16,6 +16,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.Transaction
+import com.streamhub.iptv.core.catalog.LiveEntry
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -88,7 +90,19 @@ data class EntryRow(
     val vkey: String,
     val audio: String?,
     val quality: String?,
+    /** Código do canal no guia de programação (`tvg-id`). */
+    val tvgId: String? = null,
 )
+
+/** Programa do guia. `channel`: id do canal no guia. */
+@Entity(tableName = "programme", primaryKeys = ["channel", "start"])
+data class ProgrammeRow(
+    val channel: String, val start: Long, val stop: Long, val title: String, val sub: String?, val about: String?, val image: String?, val category: String?,
+)
+
+/** Nome simplificado de um canal → id dele no guia. */
+@Entity(tableName = "guide_name")
+data class GuideNameRow(@PrimaryKey val name: String, val channel: String)
 
 /** Série montada a partir dos episódios (uma linha por série e geração). */
 @Entity(tableName = "show", primaryKeys = ["source", "gen", "key"], indices = [Index(value = ["grp"]), Index(value = ["vkey"])])
@@ -277,6 +291,43 @@ interface CatalogDao {
     @Query("$ENTRY_ITEM $LIVE_ENTRY WHERE e.kind = 'LIVE' AND e.grp = :grp ORDER BY e.id")
     suspend fun liveGroup(grp: String): List<ItemRow>
 
+    @Query("SELECT e.name AS name, e.logo AS logo, e.grp AS grp, e.url AS url, e.tvgId AS tvgId $LIVE_ENTRY WHERE e.kind = 'LIVE' ORDER BY e.id")
+    suspend fun liveEntries(): List<LiveEntry>
+
+    @Query("$ENTRY_ITEM $LIVE_ENTRY WHERE e.kind = 'MOVIE' AND e.fold LIKE '%' || :q || '%' ORDER BY e.id LIMIT :limit")
+    suspend fun searchMovies(q: String, limit: Int): List<ItemRow>
+
+    @Query("$SHOW_ITEM $LIVE_SHOW WHERE h.fold LIKE '%' || :q || '%' ORDER BY h.firstId LIMIT :limit")
+    suspend fun searchShows(q: String, limit: Int): List<ItemRow>
+
+    // ---------- guia de programação ----------
+
+    @Query("SELECT * FROM programme WHERE stop > :from ORDER BY channel, start")
+    suspend fun programmes(from: Long): List<ProgrammeRow>
+
+    @Query("SELECT * FROM guide_name")
+    suspend fun guideNames(): List<GuideNameRow>
+
+    @Query("DELETE FROM programme")
+    suspend fun clearProgrammes()
+
+    @Query("DELETE FROM guide_name")
+    suspend fun clearGuideNames()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putProgrammes(l: List<ProgrammeRow>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putGuideNames(l: List<GuideNameRow>)
+
+    @Transaction
+    suspend fun replaceGuide(names: List<GuideNameRow>, programmes: List<ProgrammeRow>) {
+        clearProgrammes()
+        clearGuideNames()
+        putGuideNames(names)
+        programmes.chunked(1000).forEach { putProgrammes(it) }
+    }
+
     // ---------- salvos e progresso ----------
 
     @Query("SELECT * FROM saved ORDER BY savedAt DESC")
@@ -317,7 +368,7 @@ interface CatalogDao {
 
 data class EpisodeRow(val name: String, val url: String, val season: Int, val episode: Int)
 
-@Database(entities = [SourceRow::class, EntryRow::class, ShowRow::class, SavedRow::class, ProgressRow::class, MetaRow::class], version = 3)
+@Database(entities = [SourceRow::class, EntryRow::class, ShowRow::class, SavedRow::class, ProgressRow::class, MetaRow::class, ProgrammeRow::class, GuideNameRow::class], version = 4)
 abstract class IptvDb : RoomDatabase() {
     abstract fun dao(): CatalogDao
 
@@ -335,6 +386,15 @@ abstract class IptvDb : RoomDatabase() {
                         override fun migrate(db: SupportSQLiteDatabase) {
                             db.execSQL("ALTER TABLE source ADD COLUMN type TEXT NOT NULL DEFAULT 'M3U'")
                             db.execSQL("ALTER TABLE source ADD COLUMN mac TEXT NOT NULL DEFAULT ''")
+                        }
+                    },
+                    object : Migration(3, 4) {
+                        override fun migrate(db: SupportSQLiteDatabase) {
+                            db.execSQL("ALTER TABLE entry ADD COLUMN tvgId TEXT")
+                            db.execSQL("CREATE TABLE IF NOT EXISTS `programme` (`channel` TEXT NOT NULL, `start` INTEGER NOT NULL, `stop` INTEGER NOT NULL, `title` TEXT NOT NULL, `sub` TEXT, `about` TEXT, `image` TEXT, `category` TEXT, PRIMARY KEY(`channel`, `start`))")
+                            db.execSQL("CREATE TABLE IF NOT EXISTS `guide_name` (`name` TEXT NOT NULL, `channel` TEXT NOT NULL, PRIMARY KEY(`name`))")
+                            // as listas são relidas em segundo plano para trazer o código de cada canal no guia
+                            db.execSQL("UPDATE source SET updatedAt = 0")
                         }
                     },
                 )

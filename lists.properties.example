@@ -6,3 +6,5 @@ list.1.url=http://exemplo.com/lista.m3u
 list.1.content=all
 # Opcional: chave do TMDB (v3) ou token de leitura (v4) para sinopse, direção e elenco.
 tmdb.key=
+# Opcional: guia de programação em formato XMLTV (.xml ou .xml.gz).
+epg.url=

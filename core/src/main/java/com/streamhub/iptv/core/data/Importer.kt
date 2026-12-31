@@ -22,7 +22,7 @@ data class SyncProgress(val name: String, val items: Int, val bytes: Long, val t
  * Baixa a lista e grava os itens com a geração seguinte da lista; só no fim a geração nova passa a valer e a antiga é
  * apagada. Itens vão em lotes, com comando preparado (centenas de milhares de linhas numa TV).
  */
-class Importer(private val db: IptvDb, private val http: OkHttpClient) {
+class Importer(private val db: IptvDb, private val http: OkHttpClient, private val onGuide: (source: Long, url: String) -> Unit = { _, _ -> }) {
     private val _progress = MutableStateFlow<Map<Long, SyncProgress>>(emptyMap())
     val progress: StateFlow<Map<Long, SyncProgress>> = _progress
 
@@ -51,14 +51,14 @@ class Importer(private val db: IptvDb, private val http: OkHttpClient) {
     /** Linha pronta para gravar (processada na thread de leitura). */
     private class Row(
         val kind: Kind, val name: String, val title: String, val d: Derived, val logo: String?, val group: String, val url: String,
-        val year: Int?, val season: Int, val episode: Int,
+        val year: Int?, val season: Int, val episode: Int, val tvgId: String?,
     )
 
     /** Monta a [Row] a partir de um item cru (de M3U ou de portal), calculando título, versão e marcas uma vez por nome. */
     private class RowBuilder {
         private val derived = HashMap<String, Derived>()
 
-        fun build(kind: Kind, name: String, logo: String?, group: String, url: String): Row {
+        fun build(kind: Kind, name: String, logo: String?, group: String, url: String, tvgId: String? = null): Row {
             val ep = if (kind == Kind.SERIES) Catalog.parseEpisode(name) else null
             val title = when (kind) {
                 Kind.MOVIE -> Catalog.cleanTitle(name)
@@ -71,7 +71,7 @@ class Importer(private val db: IptvDb, private val http: OkHttpClient) {
                 Derived(Catalog.fold(title), if (kind == Kind.SERIES) Catalog.key(title) else "", tags?.let { Catalog.key(it.base) } ?: "",
                     tags?.audio, tags?.quality?.takeIf { it.isNotEmpty() }?.joinToString(","))
             }
-            return Row(kind, name, title, d, logo, group, url, Catalog.year(name), ep?.season ?: 1, ep?.episode ?: 0)
+            return Row(kind, name, title, d, logo, group, url, Catalog.year(name), ep?.season ?: 1, ep?.episode ?: 0, tvgId)
         }
     }
 
@@ -99,8 +99,8 @@ class Importer(private val db: IptvDb, private val http: OkHttpClient) {
 
         val sql = db.openHelper.writableDatabase
         val stmt = sql.compileStatement(
-            "INSERT INTO entry (source, gen, kind, name, title, fold, logo, grp, url, year, showKey, season, episode, vkey, audio, quality) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO entry (source, gen, kind, name, title, fold, logo, grp, url, year, showKey, season, episode, vkey, audio, quality, tvgId) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         var n = 0
         try {
@@ -127,6 +127,7 @@ class Importer(private val db: IptvDb, private val http: OkHttpClient) {
                         stmt.bindString(14, r.d.vkey)
                         if (r.d.audio != null) stmt.bindString(15, r.d.audio) else stmt.bindNull(15)
                         if (r.d.quality != null) stmt.bindString(16, r.d.quality) else stmt.bindNull(16)
+                        if (r.tvgId != null) stmt.bindString(17, r.tvgId) else stmt.bindNull(17)
                         stmt.executeInsert()
                         n++
                     }
@@ -157,10 +158,10 @@ class Importer(private val db: IptvDb, private val http: OkHttpClient) {
             val wanted = Content.of(source.content).kinds
             val builder = RowBuilder()
             return pipeline(source, gen, { counting.count to total }) { emit ->
-                M3uReader.read(counting.bufferedReader(Charsets.UTF_8)) { e ->
+                M3uReader.read(counting.bufferedReader(Charsets.UTF_8), { onGuide(source.id, it) }) { e ->
                     val kind = Catalog.classify(e)
                     if (kind.name !in wanted) return@read // a lista está configurada para outro tipo de conteúdo
-                    emit(builder.build(kind, e.name, e.logo, e.group, e.url))
+                    emit(builder.build(kind, e.name, e.logo, e.group, e.url, if (kind == Kind.LIVE) e.tvgId else null))
                 }
             }
         }

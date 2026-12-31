@@ -10,7 +10,8 @@ plugins {
 // listas e chave do TMDB que já vêm no APK (lists.properties fica fora do git)
 val lists = Properties().apply {
     val f = rootProject.file("lists.properties")
-    if (f.exists()) f.reader(Charsets.UTF_8).use { load(it) }
+    // -Ppublica: APK para a release do GitHub, sem as listas e chaves pessoais
+    if (f.exists() && !rootProject.hasProperty("publica")) f.reader(Charsets.UTF_8).use { load(it) }
 }
 fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
 val builtinLists = (1..20).mapNotNull { n ->
@@ -26,6 +27,8 @@ android {
         minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
         buildConfigField("String", "BUILTIN_LISTS", "\"${esc(builtinLists).replace("\n", "\\n").replace("\t", "\\t")}\"")
+        buildConfigField("String", "EPG_URL", "\"${esc(lists.getProperty("epg.url")?.trim().orEmpty())}\"")
+        buildConfigField("String", "UPDATE_REPO", "\"lucas-mcarvalho/Iptv_Android\"")
         buildConfigField("String", "TMDB_KEY", "\"${esc(lists.getProperty("tmdb.key")?.trim().orEmpty())}\"")
     }
     buildFeatures {
@@ -69,4 +72,5 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // no Android ele vem do sistema
 }

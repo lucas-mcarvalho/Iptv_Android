@@ -110,7 +110,7 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
     val backdrop = info?.backdrop ?: poster
     val side = pad(tv)
 
-    Box(Modifier.fillMaxSize().background(Canvas)) {
+    Box(Modifier.fillMaxSize().background(Base)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(if (tv) 330.dp else 300.dp)) {
@@ -121,31 +121,31 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
                             contentScale = ContentScale.Crop,
                         )
                     }
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Canvas.copy(alpha = 0.6f), Canvas))))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Base.copy(alpha = 0.6f), Base))))
                 Row(Modifier.align(Alignment.BottomStart).padding(horizontal = side), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.width(if (tv) 150.dp else 110.dp).aspectRatio(2 / 3f).clip(RoundedCornerShape(12.dp))) {
-                        Poster(poster, item.name, false, Modifier.fillMaxSize())
+                        Poster(poster, item.name, Modifier.fillMaxSize())
                     }
                     Spacer(Modifier.width(18.dp))
                     Column {
-                        Text(info?.title ?: details?.title ?: item.name, fontSize = if (tv) 36.sp else 24.sp, fontWeight = FontWeight.ExtraBold, lineHeight = if (tv) 40.sp else 28.sp)
+                        H(info?.title ?: details?.title ?: item.name, if (tv) 40 else 27, maxLines = 3)
                         info?.originalTitle?.takeIf { it != info.title }?.let { Text(it, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            (info?.year ?: details?.year ?: item.year)?.let { Text("$it", color = Color(0xFFD4D4D8), fontSize = 14.sp) }
+                            (info?.year ?: details?.year ?: item.year)?.let { Text("$it", color = Fg, fontSize = 14.sp) }
                             info?.runtime?.let {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Schedule, null, Modifier.size(15.dp), tint = Color(0xFFD4D4D8))
-                                    Text(" ${runtime(it)}${if (series) " por episódio" else ""}", color = Color(0xFFD4D4D8), fontSize = 14.sp)
+                                    Icon(Icons.Filled.Schedule, null, Modifier.size(15.dp), tint = Fg)
+                                    Text(" ${runtime(it)}${if (series) " por episódio" else ""}", color = Fg, fontSize = 14.sp)
                                 }
                             }
                             info?.rating?.let {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Star, null, Modifier.size(15.dp), tint = Color(0xFFFCD34D))
-                                    Text(" ${"%.1f".format(it)}", color = Color(0xFFFCD34D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Filled.Star, null, Modifier.size(15.dp), tint = Accent)
+                                    Text(" ${"%.1f".format(it)}", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            if (series && seasons.isNotEmpty()) Text("${seasons.size} temporada(s)", color = Color(0xFFD4D4D8), fontSize = 14.sp)
+                            if (series && seasons.isNotEmpty()) Text("${seasons.size} temporada(s)", color = Fg, fontSize = 14.sp)
                         }
                     }
                 }
@@ -158,19 +158,15 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
                         Spacer(Modifier.height(16.dp))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PillButton(playLabel, play, primary = true, focusRequester = playFocus, icon = { Icon(Icons.Filled.PlayArrow, null, tint = Color.White) })
-                        PillButton(if (saved) "Salvo" else "Salvar", { actions.toggleSave(version, !saved) },
-                            icon = { Icon(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null, tint = if (saved) Accent400 else Color.White) })
-                        if (!tv) FocusBox(onBack, Modifier.size(46.dp), CircleShape) {
-                            Box(Modifier.fillMaxSize().background(Surface2), contentAlignment = Alignment.Center) { Icon(Icons.Filled.ArrowBack, "Voltar", tint = Color.White) }
-                        }
+                        PillButton(playLabel, play, primary = true, focusRequester = playFocus, icon = Icons.Filled.PlayArrow)
+                        PillButton(if (saved) "Nos favoritos" else "Favoritar", { actions.toggleSave(version, !saved) },
+                            icon = if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, iconTint = if (saved) Accent else null)
+                        if (!tv) RoundButton(Icons.Filled.ArrowBack, "Voltar", onBack)
                     }
                     if (!series && progress != null && progress.duration > 0) {
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(220.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.15f))) {
-                                Box(Modifier.fillMaxWidth((progress.position.toFloat() / progress.duration).coerceIn(0f, 1f)).height(4.dp).background(Accent))
-                            }
+                            ProgressLine(progress.position.toFloat() / progress.duration, Modifier.width(220.dp))
                             Text("  ${timeLeft(progress.position, progress.duration)}", color = Muted, fontSize = 12.sp)
                         }
                     }
@@ -183,7 +179,7 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
                             Section("Versões e qualidade")
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(d.versions) { v ->
-                                    PillButton(v.versionLabel + (v.episodes?.let { " · $it eps" } ?: ""), { versionKey = v.key; season = null },
+                                    PillButton(v.versionLabel + (v.episodes?.let { ", $it episódios" } ?: ""), { versionKey = v.key; season = null },
                                         selected = v.key == version.key, small = true)
                                 }
                             }
@@ -204,9 +200,9 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
 
                         Section("Sinopse")
                         Text(
-                            info?.overview ?: d.error ?: if (!d.metadata) "Para ver sinopse, direção e elenco, adicione uma chave do TMDB nas Configurações."
+                            info?.overview ?: d.error ?: if (!d.metadata) "Para ver sinopse, direção e elenco, adicione uma chave do TMDB no Perfil."
                             else "O TMDB não tem sinopse para este título.",
-                            Modifier.widthIn(max = 820.dp), fontSize = 14.sp, lineHeight = 21.sp, color = Color(0xFFE4E4E7),
+                            Modifier.widthIn(max = 820.dp), fontSize = 14.sp, lineHeight = 21.sp, color = Fg,
                         )
                         if (!info?.directors.isNullOrEmpty()) {
                             Section(if (series) "Criação e direção" else "Direção")
@@ -255,17 +251,17 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
                             Modifier.fillMaxWidth().background(if (focused) Surface2 else Surface1).padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(36.dp).clip(CircleShape).background(if (focused || here) Accent else Surface2), contentAlignment = Alignment.Center) {
-                                Text("${e.episode}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (focused || here) Accent else Base), contentAlignment = Alignment.Center) {
+                                Text("${e.episode}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (focused || here) OnAccent else Fg)
                             }
                             Text(e.title, Modifier.weight(1f).padding(horizontal = 12.dp), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (here) Text(if (progress!!.position > 0) timeLeft(progress.position, progress.duration) ?: "" else "Próximo", color = Accent400, fontSize = 12.sp)
+                            if (here) Text(if (progress!!.position > 0) timeLeft(progress.position, progress.duration) ?: "" else "Próximo", color = AccentText, fontSize = 12.sp)
                             Icon(Icons.Filled.PlayArrow, null, tint = Muted)
                         }
                     }
                 }
             }
-            if (info != null) item { Text("Informações: TMDB (themoviedb.org)", Modifier.padding(horizontal = side, vertical = 16.dp), fontSize = 11.sp, color = Color(0xFF52525B)) }
+            if (info != null) item { Text("Informações: TMDB (themoviedb.org)", Modifier.padding(horizontal = side, vertical = 16.dp), fontSize = 11.sp, color = Muted) }
         }
     }
     InitialFocus(playFocus, true)
@@ -273,5 +269,5 @@ fun DetailsScreen(item: Item, actions: Actions, savedKeys: Set<String>, onBack: 
 
 @Composable
 private fun Section(title: String) {
-    Text(title.uppercase(), Modifier.padding(top = 22.dp, bottom = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF71717A), letterSpacing = 1.sp)
+    H(title, 18, Modifier.padding(top = 24.dp, bottom = 8.dp))
 }

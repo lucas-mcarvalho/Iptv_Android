@@ -6,7 +6,7 @@ import java.util.Locale
 enum class Kind { LIVE, MOVIE, SERIES }
 
 /** Item lido da lista M3U. */
-data class M3uEntry(val name: String, val logo: String?, val group: String, val url: String)
+data class M3uEntry(val name: String, val logo: String?, val group: String, val url: String, val tvgId: String? = null)
 
 /** "Nome da Série S01E02" → (Nome da Série, 1, 2). */
 data class EpisodeRef(val show: String, val season: Int, val episode: Int)

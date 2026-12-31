@@ -8,6 +8,9 @@ import androidx.paging.map
 import com.streamhub.iptv.core.BuildConfig
 import com.streamhub.iptv.core.catalog.Catalog
 import com.streamhub.iptv.core.catalog.Kind
+import com.streamhub.iptv.core.catalog.Live
+import com.streamhub.iptv.core.catalog.LiveChannel
+import com.streamhub.iptv.core.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +18,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -41,8 +47,8 @@ fun ItemRow.toItem() = Item(Kind.valueOf(kind), key, name, poster, grp, year, ur
 
 data class Episode(val title: String, val url: String, val season: Int, val episode: Int)
 
-/** Versão do mesmo título (ex.: "4K · HDR", "Legendado"). */
-val Item.versionLabel: String get() = (listOfNotNull(audio) + quality).joinToString(" · ").ifEmpty { "Versão padrão" }
+/** Versão do mesmo título (ex.: "4K, HDR", "Legendado"). */
+val Item.versionLabel: String get() = (listOfNotNull(audio) + quality).joinToString(", ").ifEmpty { "Versão padrão" }
 
 data class Details(
     val item: Item,
@@ -67,9 +73,14 @@ class Repository(context: Context) {
         .build()
     private val db = IptvDb.open(context)
     val dao = db.dao()
-    private val importer = Importer(db, http)
-    val tmdb = Tmdb(http, dao) { prefs.getString("tmdb_key", null)?.ifBlank { null } ?: BuildConfig.TMDB_KEY }
+    private val importer = Importer(db, http) { source, url -> prefs.edit().putString("epg_list_$source", url).apply() }
+    val tmdb = Tmdb(http, dao) { prefs.getString("tmdb_key", null)?.ifBlank { null } ?: buildKey }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Chave que veio no app; guardada para continuar valendo depois de atualizar por um APK sem ela (o da release). */
+    private val buildKey: String get() = BuildConfig.TMDB_KEY.ifBlank { prefs.getString("tmdb_build", "") ?: "" }
+    val guide = GuideStore(dao, http, prefs)
+    val reminders = Reminders(prefs, scope)
+    val updater = AppUpdater(context, http, scope)
     private val syncLock = Mutex()
 
     val sources: Flow<List<SourceRow>> = dao.sources()
@@ -79,6 +90,11 @@ class Repository(context: Context) {
     val syncProgress: StateFlow<Map<Long, SyncProgress>> = importer.progress
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError
+
+    /** Canais únicos, numerados e com a programação (`null` enquanto carrega). Refeito quando a lista ou o guia mudam. */
+    val live: StateFlow<List<LiveChannel>?> = combine(dao.sources().map { l -> l.map { it.id to it.gen } }.distinctUntilChanged(), guide.version) { _, _ -> }
+        .map { val g = guide.load(); Live.build(dao.liveEntries(), g::find) }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     // ---------- listas ----------
 
@@ -98,7 +114,14 @@ class Repository(context: Context) {
             }
             prefs.edit().putBoolean("seeded", true).apply()
         }
+        prefs.edit().apply {
+            if (BuildConfig.TMDB_KEY.isNotBlank()) putString("tmdb_build", BuildConfig.TMDB_KEY)
+            if (BuildConfig.EPG_URL.isNotBlank()) putString("epg_build", BuildConfig.EPG_URL)
+        }.apply()
+        updater.checkOnStart()
+        if (guide.url.isNotBlank()) scope.launch { guide.refresh() }
         refresh(dao.sourceList(), force = false)
+        guide.refresh()
     }
 
     /** Sem `force`, só baixa as listas nunca carregadas ou com mais de um dia (conferido já com a trava). */
@@ -165,11 +188,21 @@ class Repository(context: Context) {
         val movieGroups = dao.entryGroups("MOVIE").take(10)
         val showGroups = dao.showGroups().take(10)
         for (n in 0 until maxOf(movieGroups.size, showGroups.size)) {
-            movieGroups.getOrNull(n)?.let { g -> rows += Row("Filmes · ${groupLabel(g.grp)}", Kind.MOVIE, g.grp, dao.entriesInGroup("MOVIE", g.grp, 20).map { it.toItem() }) }
-            showGroups.getOrNull(n)?.let { g -> rows += Row("Séries · ${groupLabel(g.grp)}", Kind.SERIES, g.grp, dao.showsInGroup(g.grp, 20).map { it.toItem() }) }
+            movieGroups.getOrNull(n)?.let { g -> rows += Row("Filmes: ${groupLabel(g.grp)}", Kind.MOVIE, g.grp, dao.entriesInGroup("MOVIE", g.grp, 20).map { it.toItem() }) }
+            showGroups.getOrNull(n)?.let { g -> rows += Row("Séries: ${groupLabel(g.grp)}", Kind.SERIES, g.grp, dao.showsInGroup(g.grp, 20).map { it.toItem() }) }
         }
-        dao.entryGroups("LIVE").take(6).forEach { g -> rows += Row("Ao vivo · ${groupLabel(g.grp)}", Kind.LIVE, g.grp, dao.entriesInGroup("LIVE", g.grp, 20).map { it.toItem() }) }
         rows.filter { it.items.isNotEmpty() }
+    }
+
+    /** Filmes e séries pelo nome. */
+    suspend fun search(kind: Kind, query: String): List<Item> = withContext(Dispatchers.IO) {
+        val q = Catalog.fold(query.trim())
+        (if (kind == Kind.SERIES) dao.searchShows(q, 30) else dao.searchMovies(q, 30)).map { it.toItem() }
+    }
+
+    /** Sinopse e imagem de fundo (TMDB) para o destaque; `null` sem chave ou se não achar. */
+    suspend fun info(item: Item): Info? = withContext(Dispatchers.IO) {
+        if (!tmdb.configured) null else runCatching { tmdb.find(if (item.kind == Kind.SERIES) "tv" else "movie", Catalog.tags(item.name).base, item.year) }.getOrNull()
     }
 
     suspend fun groups(kind: Kind): List<GroupCount> = withContext(Dispatchers.IO) {
@@ -301,7 +334,7 @@ class Repository(context: Context) {
         get() = prefs.getString("tmdb_key", null) ?: ""
         set(v) { prefs.edit().putString("tmdb_key", v.trim()).apply() }
 
-    val tmdbFromBuild: Boolean get() = BuildConfig.TMDB_KEY.isNotBlank()
+    val tmdbFromBuild: Boolean get() = buildKey.isNotBlank()
 
     suspend fun setTmdbKey(k: String): String? {
         if (k.isNotBlank()) {
