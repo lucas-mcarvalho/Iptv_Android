@@ -9,13 +9,19 @@ Apps Android do StreamHub IPTV que funcionam **sozinhos**, sem servidor nem PC l
 ## O que tem
 
 - Filmes, séries (temporadas e episódios) e canais ao vivo separados automaticamente, com filtro por grupo.
-- **Busca por aba**: em Filmes procura só filmes, em Séries só séries e em Ao vivo só canais.
+- **Início** com o que está no ar, **Guia** em grade de horários e **Canais** numerados, com as qualidades do mesmo canal reunidas em um só.
+- **Guia de programação** no formato XMLTV (`.xml` ou `.xml.gz`), com lembrete dos programas que você escolher.
+- **Busca** em canais, programas, filmes e séries.
+- **Personalização**: tema de fundo (Escuro, Preto, Preto AMOLED, Claro ou Automático), cor de destaque, tamanho da legenda e, na TV, cartazes por linha e relógio.
+- **Atualização pelo próprio app**: quando sai uma release nova neste repositório, o app avisa, baixa e instala.
 - **Uma função para cada lista**: cada lista pode ser usada só para canais, só para filmes e séries, só para séries ou para tudo (o resto da lista é ignorado na carga, que fica mais rápida).
 - **Detalhes** de filmes e séries: sinopse, gêneros, duração, nota, direção/criação e elenco pelo [TMDB](https://www.themoviedb.org) (em português).
 - **Versões e qualidade**: versões do mesmo título (ex.: `4K [HDR]`, `[L]` legendado, `[DUB]`) aparecem juntas; a resolução, o codec e as faixas de áudio/legenda são lidos do próprio arquivo.
-- **Player** com escolha de faixa de áudio e de legenda embutida, próximo episódio automático e troca de canal (setas ou CH+/CH−).
+- **Player** com escolha de faixa de áudio e de legenda embutida, próximo episódio automático e troca de canal (cima e baixo, CH+/CH− ou digitando o número). Ao vivo, a seta esquerda abre a lista de canais.
+- **Canais ao vivo no formato mais rápido**: começa pelo TS da lista e, se ele demorar mais de 4 s, falhar ou travar, passa para o HLS; o app lembra qual funciona melhor em cada servidor.
+- **Qualidade e áudio** do que está tocando aparecem no topo do player.
 - **Continuar assistindo** (filmes e séries) e **Salvos**, guardados no aparelho.
-- **Configurações**: atualizar/remover listas, escolher o que usar de cada lista, **adicionar nova lista**, chave do TMDB e limpar o histórico.
+- **Perfil**: atualizar/remover listas, escolher o que usar de cada lista, **adicionar nova lista**, chave do TMDB e limpar o histórico.
 
 > Use apenas listas que você tem direito de assistir.
 
@@ -37,6 +43,8 @@ list.2.url=http://...
 list.2.content=live
 # opcional: chave do TMDB (v3) ou token de leitura (v4)
 tmdb.key=
+# opcional: guia de programação (XMLTV)
+epg.url=
 ```
 
 Na primeira abertura o app baixa e organiza as listas (uma lista de ~300 mil itens levou menos de 20 segundos no emulador; numa TV mais simples, alguns minutos). Depois ele abre direto e atualiza as listas em segundo plano uma vez por dia.
@@ -50,6 +58,14 @@ Precisa do Android SDK (plataforma 35) e de um JDK 17+.
 ```
 
 Saem em `tv/build/outputs/apk/release/` e `mobile/build/outputs/apk/release/` (assinados com a chave de debug — para instalar direto, não para a Play Store).
+
+## Publicar uma versão
+
+1. Aumente `versionCode` e `versionName` em `tv/build.gradle.kts` e `mobile/build.gradle.kts`.
+2. Rode `./release.sh`: gera os dois APKs **sem** o conteúdo do `lists.properties` e confere que nada dele ficou dentro.
+3. Rode `./release.sh --publicar`: cria a release `vX.Y` com os APKs.
+
+Para o app reconhecer a atualização, a tag precisa ser `vX.Y`, os arquivos `StreamHubIPTV-TV-X.Y.apk` e `StreamHubIPTV-Celular-X.Y.apk`, e a chave de assinatura a mesma da versão instalada. As listas de quem já usa o app são mantidas.
 
 ## Instalar
 
@@ -68,7 +84,7 @@ Também dá para copiar o APK num pendrive e instalar com um gerenciador de arqu
 ./gradlew :core:testDebugUnitTest
 ```
 
-Cobrem a separação em filmes/séries/canais, a leitura de episódios (S01E02, T1E2, 1x02), as marcas de versão (`[L]`, `[DUB]`, `4K`, `[DV][HDR]`…) e a leitura da lista M3U.
+Cobrem a separação em filmes/séries/canais, a leitura de episódios (S01E02, T1E2, 1x02), as marcas de versão (`[L]`, `[DUB]`, `4K`, `[DV][HDR]`…) a leitura da lista M3U, os canais e suas qualidades, o guia XMLTV e a escolha da atualização.
 
 ## Limitações
 

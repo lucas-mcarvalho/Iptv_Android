@@ -17,23 +17,28 @@ object M3uReader {
         return if (end < 0) null else line.substring(start, end)
     }
 
-    fun read(reader: BufferedReader, onEntry: (M3uEntry) -> Unit) {
+    /** `onGuide`: endereço da programação informado no cabeçalho da lista, se houver. */
+    fun read(reader: BufferedReader, onGuide: (String) -> Unit = {}, onEntry: (M3uEntry) -> Unit) {
         var name: String? = null
         var logo: String? = null
         var group: String? = null
+        var tvgId: String? = null
         while (true) {
             val raw = reader.readLine() ?: break
             if (raw.isEmpty()) continue
             if (raw.startsWith("#EXTINF")) {
+                tvgId = attr(raw, "tvg-id")?.ifBlank { null }
                 logo = attr(raw, "tvg-logo")?.ifBlank { null }
                 group = attr(raw, "group-title")
                 val comma = raw.lastIndexOf(',')
                 name = if (comma >= 0) raw.substring(comma + 1).trim() else ""
+            } else if (raw.startsWith("#EXTM3U")) {
+                (attr(raw, "x-tvg-url") ?: attr(raw, "url-tvg"))?.split(',')?.map { it.trim() }?.firstOrNull { it.startsWith("http") }?.let(onGuide)
             } else if (raw[0] != '#' && name != null) {
                 val line = raw.trim()
                 val adult = group?.contains("xxx", ignoreCase = true) == true
                 if (!adult && (line.startsWith("http://") || line.startsWith("https://"))) {
-                    onEntry(M3uEntry(name.ifBlank { "Canal sem nome" }, logo, group?.ifBlank { null } ?: "Outros", line))
+                    onEntry(M3uEntry(name.ifBlank { "Canal sem nome" }, logo, group?.ifBlank { null } ?: "Outros", line, tvgId))
                 }
                 name = null
             }

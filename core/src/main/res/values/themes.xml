@@ -3,10 +3,11 @@
     <style name="Theme.Iptv" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:statusBarColor">@color/canvas</item>
-        <item name="android:navigationBarColor">@color/canvas</item>
+        <item name="android:navigationBarColor">@color/nav</item>
     </style>
     <style name="Theme.IptvPlayer" parent="android:Theme.Material.NoActionBar.Fullscreen">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/nav</item>
     </style>
-    <color name="canvas">#100E18</color>
+    <color name="nav">#040A0F</color>
+    <color name="canvas">#081118</color>
 </resources>
