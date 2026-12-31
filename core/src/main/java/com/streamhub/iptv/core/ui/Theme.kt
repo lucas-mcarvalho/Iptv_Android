@@ -3,8 +3,6 @@ package com.streamhub.iptv.core.ui
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -41,7 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -183,15 +180,5 @@ fun Logo(size: Int = 20) {
             buildAnnotatedString { append("StreamHub "); withStyle(SpanStyle(color = Red)) { append("IPTV") } },
             fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = size.sp, letterSpacing = (-0.02 * size).sp, maxLines = 1,
         )
-    }
-}
-
-/** Abertura curta: a logo cresce e o nome aparece. */
-@Composable
-fun Splash(onDone: () -> Unit) {
-    val t = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { t.animateTo(1f, spring(0.55f, 260f)); delay(420); onDone() }
-    Box(Modifier.fillMaxSize().background(Base), contentAlignment = Alignment.Center) {
-        Box(Modifier.graphicsLayer { val k = 0.7f + 0.3f * t.value; scaleX = k; scaleY = k; alpha = t.value.coerceIn(0f, 1f) }) { Logo(36) }
     }
 }

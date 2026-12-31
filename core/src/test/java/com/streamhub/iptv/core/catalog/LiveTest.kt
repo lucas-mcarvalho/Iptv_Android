@@ -53,4 +53,11 @@ class LiveTest {
         assertNull(c.at(25))
         assertEquals("y", c.at(30)?.title)
     }
+
+    @Test fun `busca por numero, nome sem acento e programa no ar`() {
+        val c = Live.build(listOf(entry("Canção Nova HD"))) { _, _ -> listOf(Programme(10, 20, "Manhã Viva"), Programme(20, 30, "Terço")) }[0]
+        fun ok(q: String, now: Long = 15) = c.matches(Catalog.fold(q), now)
+        assertTrue(ok("cancao") && ok("NOVA") && ok("101") && ok("manha"))
+        assertEquals(listOf(false, false, true), listOf(ok("10"), ok("terco"), ok("terço", 25)))
+    }
 }

@@ -15,6 +15,9 @@ data class LiveChannel(
 ) {
     val url get() = variants[0].url
     fun at(now: Long): Programme? = programmes.firstOrNull { it.stop > now }?.takeIf { it.start <= now }
+
+    /** Busca por número, nome ou programa no ar. `q` já sem acentos e em minúsculas (`Catalog.fold`). */
+    fun matches(q: String, now: Long) = "$number" == q || Catalog.fold(name).contains(q) || (!adult && at(now)?.let { Catalog.fold(it.title).contains(q) } == true)
 }
 
 /** Canal como está na lista. */

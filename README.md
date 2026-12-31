@@ -47,6 +47,12 @@ tmdb.key=
 epg.url=
 ```
 
+Para um APK com outras listas (por exemplo, o do celular), crie outro arquivo `lists.<nome>.properties` e aponte para ele:
+
+```bash
+./gradlew -Plistas=lists.celular.properties :mobile:assembleRelease
+```
+
 Na primeira abertura o app baixa e organiza as listas (uma lista de ~300 mil itens levou menos de 20 segundos no emulador; numa TV mais simples, alguns minutos). Depois ele abre direto e atualiza as listas em segundo plano uma vez por dia.
 
 ## Gerar os APKs
@@ -62,7 +68,7 @@ Saem em `tv/build/outputs/apk/release/` e `mobile/build/outputs/apk/release/` (a
 ## Publicar uma versão
 
 1. Aumente `versionCode` e `versionName` em `tv/build.gradle.kts` e `mobile/build.gradle.kts`.
-2. Rode `./release.sh`: gera os dois APKs **sem** o conteúdo do `lists.properties` e confere que nada dele ficou dentro.
+2. Rode `./release.sh`: gera os dois APKs **sem** o conteúdo dos `lists*.properties` e confere que nada dele ficou dentro.
 3. Rode `./release.sh --publicar`: cria a release `vX.Y` com os APKs.
 
 Para o app reconhecer a atualização, a tag precisa ser `vX.Y`, os arquivos `StreamHubIPTV-TV-X.Y.apk` e `StreamHubIPTV-Celular-X.Y.apk`, e a chave de assinatura a mesma da versão instalada. As listas de quem já usa o app são mantidas.

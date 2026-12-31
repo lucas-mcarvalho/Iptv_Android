@@ -5,5 +5,5 @@ local.properties
 *.iml
 .kotlin/
 # listas e chave do TMDB embutidas no APK (não vão para o git)
-lists.properties
+lists*.properties
 dist/

@@ -17,11 +17,11 @@ out=dist/release; mkdir -p "$out"
 cp tv/build/outputs/apk/release/tv-release.apk "$out/StreamHubIPTV-TV-$v.apk"
 cp mobile/build/outputs/apk/release/mobile-release.apk "$out/StreamHubIPTV-Celular-$v.apk"
 
-# nada do lists.properties pode ter ido para dentro do APK
-if [ -f lists.properties ]; then
+# nada dos arquivos de listas (lists*.properties) pode ter ido para dentro do APK
+if compgen -G "lists*.properties" > /dev/null; then
   python3 - "$out"/*-"$v".apk <<'P'
-import sys, zipfile
-secrets = [l.split('=', 1)[1].strip() for l in open('lists.properties', encoding='utf-8') if '=' in l and not l.lstrip().startswith('#') and l.split('=', 1)[0].strip().endswith(('.url', '.key'))]
+import glob, sys, zipfile
+secrets = [l.split('=', 1)[1].strip() for f in glob.glob('lists*.properties') for l in open(f, encoding='utf-8') if '=' in l and not l.lstrip().startswith('#') and l.split('=', 1)[0].strip().endswith(('.url', '.key'))]
 for apk in sys.argv[1:]:
     with zipfile.ZipFile(apk) as z:
         data = b''.join(z.read(n) for n in z.namelist() if n.endswith(('.dex', '.arsc', '.xml')) or n.startswith('assets/'))

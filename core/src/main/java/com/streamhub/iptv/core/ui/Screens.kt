@@ -21,13 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +56,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import com.streamhub.iptv.core.catalog.Catalog
 import com.streamhub.iptv.core.catalog.Genres
 import com.streamhub.iptv.core.catalog.Kind
@@ -141,8 +155,21 @@ fun ScreenTitle(title: String, sub: String? = null) {
 
 @Composable
 fun Field(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, search: Boolean = false, secret: Boolean = false) {
+    val tv = LocalTv.current
+    val focus = LocalFocusManager.current
+    val self = remember { FocusRequester() }
     OutlinedTextField(
-        value, onChange, modifier, singleLine = true, placeholder = { Text(label, color = Muted) }, shape = RoundedCornerShape(12.dp),
+        value, onChange,
+        // no controle remoto o campo engole as setas (movem o cursor) e o foco ficaria preso nele
+        modifier.focusRequester(self).onPreviewKeyEvent { e ->
+            val to = when (e.key) { Key.DirectionDown -> FocusDirection.Down; Key.DirectionUp -> FocusDirection.Up; Key.DirectionLeft -> FocusDirection.Left; Key.DirectionRight -> FocusDirection.Right; else -> null }
+            if (!tv || to == null) false else { if (e.type == KeyEventType.KeyDown) focus.moveFocus(to); true }
+        },
+        singleLine = true,
+        keyboardOptions = if (search) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
+        // "Buscar" no teclado: fecha e, na TV, já vai para o que está embaixo
+        keyboardActions = if (search) KeyboardActions(onSearch = { if (tv) focus.moveFocus(FocusDirection.Down) else focus.clearFocus() }) else KeyboardActions.Default, placeholder = { Text(label, color = Muted) }, shape = RoundedCornerShape(12.dp),
+        trailingIcon = if (search && value.isNotEmpty()) ({ IconButton({ self.requestFocus(); onChange("") }) { Icon(Icons.Filled.Close, "Limpar busca", tint = Muted) } }) else null,
         leadingIcon = if (search) ({ Icon(Icons.Filled.Search, null, tint = Muted) }) else null,
         visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Surface2, unfocusedContainerColor = Surface1, focusedBorderColor = Accent, unfocusedBorderColor = Color.Transparent, cursorColor = Accent),
@@ -165,9 +192,19 @@ fun ChannelsScreen(actions: Actions, savedKeys: Set<String>, genre: String?, onG
     val first = remember { FocusRequester() }
     val all = remember(live) { live?.filter { !it.adult } }
     val genres = remember(all) { all.orEmpty().groupingBy { it.genre }.eachCount().toList().sortedBy { Genres.ORDER.indexOf(it.first) } }
-    val shown = remember(all, genre) { all?.filter { genre == null || it.genre == genre } }
+    var query by rememberSaveable { mutableStateOf("") }
+    var term by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(query) { if (query.isNotBlank()) delay(250); term = query.trim() }
+    val shown = remember(all, genre, term) {
+        val q = Catalog.fold(term)
+        all?.filter { (genre == null || it.genre == genre) && (q.isEmpty() || it.matches(q, now)) }
+    }
+    val grid = rememberLazyGridState()
+    var listed by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(term, genre) { "$genre|$term".let { if (it != listed) { listed = it; grid.scrollToItem(0) } } } // busca ou gênero novo: volta ao começo
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Canais", shown?.let { "${thousands(it.size)} canais" + (genre?.let { g -> " de ${look(g).label.lowercase()}" } ?: "") })
+        ScreenTitle("Canais", shown?.let { "${thousands(it.size)} ${if (it.size == 1) "canal" else "canais"}" + (genre?.let { g -> " de ${look(g).label.lowercase()}" } ?: "") })
+        Field(query, { query = it }, "Buscar canal, número ou programa", Modifier.padding(horizontal = pad(tv)).padding(bottom = 10.dp).widthIn(max = 560.dp).fillMaxWidth(), search = true)
         LazyRow(contentPadding = PaddingValues(horizontal = pad(tv), vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { PillButton("Todos", { onGenre(null) }, selected = genre == null, small = true, focusRequester = first) }
             items(genres) { (g, n) -> PillButton("${look(g).label}  $n", { onGenre(g) }, selected = genre == g, small = true) }
@@ -175,9 +212,10 @@ fun ChannelsScreen(actions: Actions, savedKeys: Set<String>, genre: String?, onG
         Spacer(Modifier.height(12.dp))
         when {
             shown == null -> Loading("Carregando canais…")
+            shown.isEmpty() && term.isNotEmpty() -> Message("Nada encontrado", "Nenhum canal ou programa no ar com \"$term\"${genre?.let { " em ${look(it).label.lowercase()}" } ?: ""}.")
             shown.isEmpty() -> Message("Nenhum canal", "As listas em uso não têm canais ao vivo.")
             else -> LazyVerticalGrid(
-                GridCells.Adaptive(if (tv) 184.dp else 158.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad(tv), end = pad(tv), top = 6.dp, bottom = 40.dp),
+                GridCells.Adaptive(if (tv) 184.dp else 158.dp), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(start = pad(tv), end = pad(tv), top = 6.dp, bottom = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
             ) { items(shown, key = { it.number }) { c -> LiveCard(c, now, c.savedIn(savedKeys), { actions.playLive(c) }, onLongClick = { actions.toggleLive(c, savedKeys) }) } }
         }
@@ -224,7 +262,7 @@ fun SearchScreen(actions: Actions, savedKeys: Set<String>) {
     LaunchedEffect(query) { delay(350); term = query.trim() }
     val channels = remember(live, term) {
         val q = Catalog.fold(term)
-        if (q.length < 2) emptyList() else live.orEmpty().filter { c -> "${c.number}" == q || Catalog.fold(c.name).contains(q) || (!c.adult && c.at(now)?.let { Catalog.fold(it.title).contains(q) } == true) }.take(30)
+        if (q.length < 2) emptyList() else live.orEmpty().filter { it.matches(q, now) }.take(30)
     }
     val vod by produceState<Pair<List<Item>, List<Item>>?>(null, term) { value = null; value = if (term.length < 2) null else repo.search(Kind.MOVIE, term) to repo.search(Kind.SERIES, term) }
     val genres = remember(live) { live.orEmpty().filter { !it.adult }.map { it.genre }.distinct().sortedBy { Genres.ORDER.indexOf(it) } }

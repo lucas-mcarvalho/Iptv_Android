@@ -9,7 +9,8 @@ plugins {
 
 // listas e chave do TMDB que já vêm no APK (lists.properties fica fora do git)
 val lists = Properties().apply {
-    val f = rootProject.file("lists.properties")
+    // -Plistas=outro.properties: outro arquivo de listas (ex.: o do celular)
+    val f = rootProject.file(rootProject.findProperty("listas") ?: "lists.properties")
     // -Ppublica: APK para a release do GitHub, sem as listas e chaves pessoais
     if (f.exists() && !rootProject.hasProperty("publica")) f.reader(Charsets.UTF_8).use { load(it) }
 }

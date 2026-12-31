@@ -5,6 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.core.view.WindowInsetsControllerCompat
 import com.streamhub.iptv.core.data.hm
 import androidx.compose.animation.AnimatedVisibility
@@ -131,7 +134,8 @@ fun IptvApp(tv: Boolean) {
     CompositionLocalProvider(LocalTv provides tv, LocalFocusMemory provides memory) {
         IptvTheme {
             Surface(Modifier.fillMaxSize(), color = Base, contentColor = Fg) {
-                Box(Modifier.fillMaxSize()) {
+                // durante a abertura, o OK do controle não aciona nada do Início que está por baixo
+                Box(Modifier.fillMaxSize().onPreviewKeyEvent { splash && it.key != Key.Back }) {
                     when (ready) {
                         null -> {}
                         false -> SyncScreen(actions)
@@ -159,7 +163,7 @@ fun IptvApp(tv: Boolean) {
                     }
                     if (!splash) UpdateDialog(repo.updater)
                     Banner(repo, Modifier.align(Alignment.TopCenter))
-                    if (splash) Splash { splash = false }
+                    if (splash) Opening { splash = false }
                 }
             }
         }
