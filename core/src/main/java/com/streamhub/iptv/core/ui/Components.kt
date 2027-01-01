@@ -2,7 +2,6 @@ package com.streamhub.iptv.core.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -50,7 +49,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -169,25 +167,6 @@ fun ProgressLine(value: Float, modifier: Modifier = Modifier, thick: Dp = 4.dp) 
 
 fun Programme.progress(now: Long) = ((now - start).toFloat() / (stop - start)).coerceIn(0f, 1f)
 
-/** Imagem do programa; sem ela, a ilustração do gênero. */
-@Composable
-fun ChannelArt(genre: String, image: String?, modifier: Modifier = Modifier) {
-    Box(modifier.background(Surface1)) {
-        Image(painterResource(look(genre).art), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        if (image != null) AsyncImage(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    }
-}
-
-@Composable
-private fun ChannelLogo(url: String?, modifier: Modifier) {
-    var ok by remember(url) { mutableStateOf(false) }
-    if (url.isNullOrBlank()) return
-    AsyncImage(
-        url, null, modifier.padding(8.dp).height(28.dp).width(44.dp).clip(RoundedCornerShape(6.dp)).background(if (ok) Nav.copy(alpha = 0.7f) else Color.Transparent).padding(4.dp),
-        contentScale = ContentScale.Fit, onSuccess = { ok = true },
-    )
-}
-
 /** Canal com o programa que está no ar. */
 @Composable
 fun LiveCard(c: LiveChannel, now: Long, saved: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = null, focusRequester: FocusRequester? = null, onLongClick: (() -> Unit)? = null, onFocus: (() -> Unit)? = null) {
@@ -196,9 +175,8 @@ fun LiveCard(c: LiveChannel, now: Long, saved: Boolean, onClick: () -> Unit, mod
         FocusBox(onClick, Modifier.fillMaxWidth().aspectRatio(16 / 9f), onLongClick = onLongClick, focusRequester = focusRequester, onFocus = onFocus) {
             // a lista pode mudar com o card em foco (o guia chega depois): avisa o canal novo
             if (it) LaunchedEffect(c.number, c.name) { onFocus?.invoke() }
-            ChannelArt(c.genre, p?.image, Modifier.fillMaxSize())
+            ChannelLogo(c.name, c.logo, Modifier.fillMaxSize())
             LiveBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
-            ChannelLogo(c.logo, Modifier.align(Alignment.BottomEnd))
             if (saved) Icon(Icons.Filled.Favorite, "Nos favoritos", tint = Accent, modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).size(17.dp))
         }
         if (p != null) ProgressLine(p.progress(now), Modifier.padding(top = 9.dp).fillMaxWidth(), 3.dp) else Box(Modifier.padding(top = 9.dp).height(3.dp))
@@ -226,7 +204,7 @@ fun ItemCard(item: Item, saved: Boolean, onClick: () -> Unit, modifier: Modifier
     val live = item.kind == Kind.LIVE
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         FocusBox(onClick, Modifier.fillMaxWidth().aspectRatio(if (live) 16 / 9f else 2 / 3f), onLongClick = onLongClick, focusRequester = focusRequester, onFocus = onFocus) {
-            if (live) { ChannelArt("", null, Modifier.fillMaxSize()); ChannelLogo(item.poster, Modifier.align(Alignment.BottomEnd)) } else Poster(item.poster, item.name, Modifier.fillMaxSize())
+            if (live) ChannelLogo(item.name, item.poster, Modifier.fillMaxSize()) else Poster(item.poster, item.name, Modifier.fillMaxSize())
             if (saved) Icon(Icons.Filled.Favorite, "Nos favoritos", tint = Accent, modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).size(17.dp))
         }
         Text(item.name, Modifier.padding(top = 8.dp), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

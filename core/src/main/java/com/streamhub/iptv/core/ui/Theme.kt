@@ -142,7 +142,7 @@ fun IptvTheme(content: @Composable () -> Unit) {
     ) { CompositionLocalProvider(LocalContentColor provides Fg, content = content) }
 }
 
-/** Cada gênero de canal tem uma ilustração, usada quando o programa não tem imagem. */
+/** Cada gênero tem uma ilustração, usada nos botões de gênero da busca e no destaque de filmes e séries sem imagem. */
 class Look(val label: String, @DrawableRes val art: Int)
 
 private val LOOKS = mapOf(

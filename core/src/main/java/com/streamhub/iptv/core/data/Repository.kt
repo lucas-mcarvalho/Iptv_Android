@@ -98,7 +98,7 @@ class Repository(context: Context) {
 
     // ---------- listas ----------
 
-    /** Na primeira abertura grava as listas que vêm no APK; depois atualiza as que estão com mais de um dia. */
+    /** Grava as listas que vêm no APK e atualiza as que estão com mais de um dia. */
     private val started = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun start() {
@@ -107,13 +107,12 @@ class Repository(context: Context) {
     }
 
     private suspend fun startOnce() {
-        if (dao.sourceList().isEmpty() && !prefs.getBoolean("seeded", false)) {
-            BuildConfig.BUILTIN_LISTS.lines().filter { '\t' in it }.forEach { line ->
-                val parts = line.split('\t')
-                dao.insertSource(SourceRow(name = parts[0], url = parts[1], content = Content.of(parts.getOrNull(2)).name))
-            }
-            prefs.edit().putBoolean("seeded", true).apply()
-        }
+        // cada lista embutida entra uma vez só: as novas chegam também a quem atualiza o app, e as removidas não voltam
+        val builtin = BuildConfig.BUILTIN_LISTS.lines().filter { '\t' in it }.map { it.split('\t') }
+        val offered = prefs.getStringSet("seeded_urls", null).orEmpty()
+        val have = dao.sourceList().map { it.url }
+        builtin.filter { it[1] !in offered && it[1] !in have }.forEach { dao.insertSource(SourceRow(name = it[0], url = it[1], content = Content.of(it.getOrNull(2)).name)) }
+        prefs.edit().putStringSet("seeded_urls", offered + builtin.map { it[1] }).apply()
         prefs.edit().apply {
             if (BuildConfig.TMDB_KEY.isNotBlank()) putString("tmdb_build", BuildConfig.TMDB_KEY)
             if (BuildConfig.EPG_URL.isNotBlank()) putString("epg_build", BuildConfig.EPG_URL)

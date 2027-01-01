@@ -167,7 +167,7 @@ private fun Preview(c: LiveChannel?, p: Programme?, now: Long) {
                 p.desc?.let { Text(it, Modifier.padding(top = 4.dp), color = Fg.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             } else H("Guia", 32)
         }
-        if (c != null) ChannelArt(c.genre, p?.image, Modifier.fillMaxHeight().aspectRatio(16 / 9f).clip(RoundedCornerShape(14.dp)))
+        if (c != null) ProgrammeArt(c.name, c.logo, p?.image, Modifier.fillMaxHeight().aspectRatio(16 / 9f).clip(RoundedCornerShape(14.dp)))
     }
 }
 
@@ -306,7 +306,7 @@ private fun ProgrammePanel(c: LiveChannel, p: Programme, now: Long, actions: Act
             (if (tv) Modifier.align(Alignment.CenterEnd).width(360.dp).fillMaxHeight() else Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)))
                 .background(Surface1).pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()),
         ) {
-            Box { ChannelArt(c.genre, p.image, Modifier.fillMaxWidth().aspectRatio(16 / 9f)); if (on) LiveBadge(Modifier.padding(16.dp)) }
+            Box { ProgrammeArt(c.name, c.logo, p.image, Modifier.fillMaxWidth().aspectRatio(16 / 9f)); if (on) LiveBadge(Modifier.padding(16.dp)) }
             Column(Modifier.padding(22.dp).then(if (tv) Modifier else Modifier.navigationBarsPadding()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                     NumberTile(c.number, 46.dp)

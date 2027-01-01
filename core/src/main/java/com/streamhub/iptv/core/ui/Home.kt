@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -34,13 +36,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.streamhub.iptv.core.catalog.Genres
 import com.streamhub.iptv.core.catalog.Kind
 import com.streamhub.iptv.core.catalog.Live
@@ -110,13 +115,29 @@ fun HomeScreen(actions: Actions, savedKeys: Set<String>) {
 @Composable
 private fun SpotArt(s: Spot?, info: Info?, now: Long, modifier: Modifier) {
     Box(modifier) {
-        val image = s?.channel?.at(now)?.image ?: info?.backdrop
-        val genre = s?.channel?.genre ?: if (s?.item?.kind == Kind.SERIES) "Séries" else "Filmes"
-        Crossfade(genre to image, animationSpec = tween(450), label = "hero") { (g, img) -> ChannelArt(g, img, Modifier.fillMaxSize()) }
+        val c = s?.channel
+        val image = c?.at(now)?.image
+        var shown by remember(image) { mutableStateOf(false) }
+        if (c != null) Crossfade(image, animationSpec = tween(450), label = "hero") { HeroImage(it) { shown = true } }
+        else Crossfade((if (s?.item?.kind == Kind.SERIES) "Séries" else "Filmes") to info?.backdrop, animationSpec = tween(450), label = "hero") { (g, img) -> SceneArt(g, img, Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Base, 0.55f to Base.copy(alpha = 0.35f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Base)))
+        if (c != null && !shown) HeroLogo(c, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 48.dp).width(264.dp))
     }
 }
+
+/** Imagem do programa no ar, no fundo do destaque. */
+@Composable
+private fun HeroImage(image: String?, onShown: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Surface1)) {
+        if (image != null) AsyncImage(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { onShown() })
+    }
+}
+
+/** Sem imagem do programa, o destaque mostra o logo do canal. */
+@Composable
+private fun HeroLogo(c: LiveChannel, modifier: Modifier) =
+    ChannelLogo(c.name, c.logo, modifier.aspectRatio(16 / 9f).clip(RoundedCornerShape(18.dp)), PaddingValues(horizontal = 30.dp, vertical = 24.dp))
 
 @Composable
 private fun SpotText(s: Spot?, info: Info?, now: Long, sync: String?) {
@@ -144,8 +165,11 @@ private fun PhoneHero(list: List<LiveChannel>, genres: List<String>, now: Long, 
     val c = list.getOrNull(if (list.isEmpty()) 0 else i % list.size)
     Column(Modifier.padding(bottom = 26.dp)) {
         Box(Modifier.fillMaxWidth().height(if (c == null) 110.dp else 520.dp)) {
-            if (c != null) Crossfade(c, animationSpec = tween(600), label = "hero") { x -> ChannelArt(x.genre, x.at(now)?.image, Modifier.fillMaxSize()) }
+            val image = c?.at(now)?.image
+            var shown by remember(image) { mutableStateOf(false) }
+            if (c != null) Crossfade(image, animationSpec = tween(600), label = "hero") { HeroImage(it) { shown = true } }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Nav.copy(alpha = 0.5f), 0.25f to Color.Transparent, 0.9f to Base)))
+            if (c != null && !shown) HeroLogo(c, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 76.dp).width(248.dp))
             LazyRow(Modifier.statusBarsPadding().padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf(Tab.MOVIES, Tab.SERIES, Tab.SAVED)) { t -> PillButton(t.label, { actions.goTo(t, null) }, small = true, icon = t.icon) }
             }
