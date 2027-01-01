@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -50,15 +49,9 @@ import com.streamhub.iptv.core.catalog.Genres
 import com.streamhub.iptv.core.catalog.Kind
 import com.streamhub.iptv.core.catalog.Live
 import com.streamhub.iptv.core.catalog.LiveChannel
-import com.streamhub.iptv.core.data.Info
-import com.streamhub.iptv.core.data.Item
-import com.streamhub.iptv.core.data.Repository
 import com.streamhub.iptv.core.data.Row
 import com.streamhub.iptv.core.data.hm
 import kotlinx.coroutines.delay
-
-/** O que está no destaque: um canal ou um filme/série. */
-private data class Spot(val channel: LiveChannel? = null, val item: Item? = null)
 
 @Composable
 fun HomeScreen(actions: Actions, savedKeys: Set<String>) {
@@ -77,53 +70,38 @@ fun HomeScreen(actions: Actions, savedKeys: Set<String>) {
     val rail = remember(pool) { pool?.let { Live.mixed(it, now, 24) } }
     val genres = remember(pool) { pool.orEmpty().groupBy { it.genre }.mapValues { Live.mixed(it.value, now, 20) }.filter { it.value.size >= 4 }.toList().sortedBy { Genres.ORDER.indexOf(it.first) }.take(6) }
     val sync = syncing.values.firstOrNull()?.let { "Atualizando ${it.name}: ${thousands(it.items)} itens" }
-    var spot by remember { mutableStateOf<Spot?>(null) }
     val hasFirst = !rail.isNullOrEmpty()
     val ready = rail != null && rows != null
+    // TV: os primeiros canais ficam no mosaico do alto e a fileira segue com os outros
+    val mosaic = if (tv) rail.orEmpty().take(9) else emptyList()
+    val onAir = rail.orEmpty().let { l -> l.drop(mosaic.size).takeIf { it.size >= 4 } ?: l }
+    val firstShelf = if (mosaic.isEmpty()) first else null
 
     val shelves: @Composable (Modifier, PaddingValues, (@Composable () -> Unit)?) -> Unit = { modifier, padding, top ->
         LazyColumn(modifier, contentPadding = padding) {
             if (top != null) item { top() }
-            if (hasFirst) item { Shelf("No ar agora", rail!!, first) { c, fr -> LiveCard(c, now, c.savedIn(savedKeys), { actions.playLive(c) }, width = cardWidth(tv, Kind.LIVE), focusRequester = fr, onLongClick = { actions.toggleLive(c, savedKeys) }, onFocus = { spot = Spot(c) }) } }
-            if (resume.isNotEmpty()) item { Shelf("Continue assistindo", resume, if (!hasFirst) first else null) { r, fr -> ResumeCard(r, { actions.resume(r) }, { actions.forget(r) }, cardWidth(tv, Kind.MOVIE), fr) { spot = Spot(item = r.item) } } }
-            if (saved.isNotEmpty()) item { Shelf("Favoritos", saved, if (!hasFirst && resume.isEmpty()) first else null) { it, fr -> SavedCard(it, live, now, savedKeys, actions, fr) { c -> spot = if (c != null) Spot(c) else Spot(item = it) } } }
-            items(genres) { (g, l) -> Shelf(look(g).label, l) { c, fr -> LiveCard(c, now, c.savedIn(savedKeys), { actions.playLive(c) }, width = cardWidth(tv, Kind.LIVE), focusRequester = fr, onLongClick = { actions.toggleLive(c, savedKeys) }, onFocus = { spot = Spot(c) }) } }
+            if (hasFirst) item { Shelf("No ar agora", onAir, firstShelf) { c, fr -> LiveCard(c, now, c.savedIn(savedKeys), { actions.playLive(c) }, width = cardWidth(tv, Kind.LIVE), focusRequester = fr, onLongClick = { actions.toggleLive(c, savedKeys) }) } }
+            if (resume.isNotEmpty()) item { Shelf("Continue assistindo", resume, if (!hasFirst) first else null) { r, fr -> ResumeCard(r, { actions.resume(r) }, { actions.forget(r) }, cardWidth(tv, Kind.MOVIE), fr) } }
+            if (saved.isNotEmpty()) item { Shelf("Favoritos", saved, if (!hasFirst && resume.isEmpty()) first else null) { it, fr -> SavedCard(it, live, now, savedKeys, actions, fr) } }
+            items(genres) { (g, l) -> Shelf(look(g).label, l) { c, fr -> LiveCard(c, now, c.savedIn(savedKeys), { actions.playLive(c) }, width = cardWidth(tv, Kind.LIVE), focusRequester = fr, onLongClick = { actions.toggleLive(c, savedKeys) }) } }
             items(rows.orEmpty()) { row ->
                 Shelf(row.title, row.items, if (!hasFirst && resume.isEmpty() && saved.isEmpty() && row === rows?.first()) first else null) { it, fr ->
-                    ItemCard(it, it.key in savedKeys, { actions.open(it) }, width = cardWidth(tv, it.kind), focusRequester = fr, onLongClick = { actions.toggleSave(it, it.key !in savedKeys) }) { spot = Spot(item = it) }
+                    ItemCard(it, it.key in savedKeys, { actions.open(it) }, width = cardWidth(tv, it.kind), focusRequester = fr, onLongClick = { actions.toggleSave(it, it.key !in savedKeys) })
                 }
             }
         }
     }
 
     if (!ready) { Loading(sync ?: "Carregando…"); return }
-    if (tv) {
-        // o destaque acompanha o card em foco
-        val s = spot ?: rail?.firstOrNull()?.let { Spot(it) } ?: rows?.firstOrNull()?.items?.firstOrNull()?.let { Spot(item = it) }
-        Box(Modifier.fillMaxSize()) {
-            val info by produceState<Info?>(null, s?.item?.key) { value = null; s?.item?.let { delay(450); value = repo.info(it) } }
-            SpotArt(s, info, now, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.78f).height(330.dp))
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.height(232.dp).padding(start = pad(true), top = 30.dp).widthIn(max = 500.dp)) { SpotText(s, info, now, sync) }
-                PivotScroll(40.dp) { shelves(Modifier.weight(1f).fillMaxWidth(), PaddingValues(bottom = 260.dp), null) }
+    if (tv) PivotScroll(48.dp) {
+        shelves(Modifier.fillMaxSize(), PaddingValues(bottom = 200.dp)) {
+            Column {
+                if (sync != null) Text(sync, Modifier.padding(start = pad(true), top = 10.dp), color = Muted, fontSize = 12.sp)
+                TvMosaic(mosaic.take(5), mosaic.drop(5), now, savedKeys, actions, first)
             }
         }
     } else shelves(Modifier.fillMaxSize(), PaddingValues(bottom = 24.dp)) { PhoneHero(rail.orEmpty().let { l -> l.filter { it.at(now)?.desc != null }.ifEmpty { l } }.take(5), genres.map { it.first }, now, savedKeys, sync, actions) }
     InitialFocus(first, true)
-}
-
-@Composable
-private fun SpotArt(s: Spot?, info: Info?, now: Long, modifier: Modifier) {
-    Box(modifier) {
-        val c = s?.channel
-        val image = c?.at(now)?.image
-        var shown by remember(image) { mutableStateOf(false) }
-        if (c != null) Crossfade(image, animationSpec = tween(450), label = "hero") { HeroImage(it) { shown = true } }
-        else Crossfade((if (s?.item?.kind == Kind.SERIES) "Séries" else "Filmes") to info?.backdrop, animationSpec = tween(450), label = "hero") { (g, img) -> SceneArt(g, img, Modifier.fillMaxSize()) }
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Base, 0.55f to Base.copy(alpha = 0.35f), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Base)))
-        if (c != null && !shown) HeroLogo(c, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 48.dp).width(264.dp))
-    }
 }
 
 /** Imagem do programa no ar, no fundo do destaque. */
@@ -140,21 +118,14 @@ private fun HeroLogo(c: LiveChannel, modifier: Modifier) =
     ChannelLogo(c.name, c.logo, modifier.aspectRatio(16 / 9f).clip(RoundedCornerShape(18.dp)), PaddingValues(horizontal = 30.dp, vertical = 24.dp))
 
 @Composable
-private fun SpotText(s: Spot?, info: Info?, now: Long, sync: String?) {
-    val c = s?.channel
-    val p = c?.at(now)
+private fun SpotText(c: LiveChannel, now: Long, sync: String?) {
+    val p = c.at(now)
     if (sync != null) Text(sync, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
-    if (c != null) {
-        LiveBadge()
-        H(p?.title ?: c.name, 36, Modifier.padding(top = 10.dp), maxLines = 2)
-        Text(if (p != null) "${c.name}, ${hm(p.start)} a ${hm(p.stop)}" else "Canal ${c.number}, ${look(c.genre).label}", Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        p?.desc?.let { Text(it, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Fg.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-        if (p != null) ProgressLine(p.progress(now), Modifier.padding(top = 12.dp).width(320.dp))
-    } else s?.item?.let { it ->
-        H(info?.title ?: it.name, 36, Modifier.padding(top = 26.dp), maxLines = 2)
-        Text(listOfNotNull((info?.year ?: it.year)?.toString(), info?.genres?.take(2)?.joinToString(", ")?.ifEmpty { null } ?: Repository.groupLabel(it.group)).joinToString(", "), Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-        info?.overview?.let { o -> Text(o, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Fg.copy(alpha = 0.8f), maxLines = 3, overflow = TextOverflow.Ellipsis) }
-    }
+    LiveBadge()
+    H(p?.title ?: c.name, 36, Modifier.padding(top = 10.dp), maxLines = 2)
+    Text(if (p != null) "${c.name}, ${hm(p.start)} a ${hm(p.stop)}" else "Canal ${c.number}, ${look(c.genre).label}", Modifier.padding(top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    p?.desc?.let { Text(it, Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Fg.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    if (p != null) ProgressLine(p.progress(now), Modifier.padding(top = 12.dp).width(320.dp))
 }
 
 /** Celular: destaque que troca sozinho, com as seções que não cabem na barra de baixo e os gêneros. */
@@ -174,7 +145,7 @@ private fun PhoneHero(list: List<LiveChannel>, genres: List<String>, now: Long, 
                 items(listOf(Tab.MOVIES, Tab.SERIES, Tab.SAVED)) { t -> PillButton(t.label, { actions.goTo(t, null) }, small = true, icon = t.icon) }
             }
             if (c != null) Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp)) {
-                SpotText(Spot(c), null, now, sync)
+                SpotText(c, now, sync)
                 Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     val fav = c.savedIn(savedKeys)
                     PillButton("Assistir", { actions.playLive(c) }, primary = true, icon = Icons.Filled.PlayArrow)

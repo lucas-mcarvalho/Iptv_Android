@@ -2,7 +2,7 @@
 
 Apps Android do StreamHub IPTV que funcionam **sozinhos**, sem servidor nem PC ligado: o aparelho baixa as listas M3U, organiza o catálogo num banco local (SQLite) e toca os vídeos com o player nativo (Media3/ExoPlayer).
 
-- `tv/` — app para **Android TV / Google TV** (menu lateral, navegação pelo controle remoto, aparece no menu de apps da TV).
+- `tv/` — app para **Android TV / Google TV** (abas no alto, navegação pelo controle remoto, aparece no menu de apps da TV).
 - `mobile/` — app para **celular** (barra inferior, toque).
 - `core/` — tudo o que os dois compartilham: leitura das listas, catálogo, TMDB, salvos, continuar assistindo, telas e player.
 
@@ -10,6 +10,7 @@ Apps Android do StreamHub IPTV que funcionam **sozinhos**, sem servidor nem PC l
 
 - Filmes, séries (temporadas e episódios) e canais ao vivo separados automaticamente, com filtro por grupo.
 - **Início** com o que está no ar, **Guia** em grade de horários e **Canais** numerados, com as qualidades do mesmo canal reunidas em um só.
+- **Na TV**, início em mosaico e canais em três colunas: categorias, lista e o canal em foco tocando ao lado.
 - **Guia de programação** no formato XMLTV (`.xml` ou `.xml.gz`), com lembrete dos programas que você escolher.
 - **Busca** em canais, programas, filmes e séries.
 - **Personalização**: tema de fundo (Escuro, Preto, Preto AMOLED, Claro ou Automático), cor de destaque, tamanho da legenda e, na TV, cartazes por linha e relógio.

@@ -9,9 +9,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.core.view.WindowInsetsControllerCompat
-import com.streamhub.iptv.core.data.hm
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -25,8 +23,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,7 +63,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,7 +71,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.streamhub.iptv.core.catalog.Kind
 import com.streamhub.iptv.core.data.Graph
@@ -97,7 +91,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     PROFILE("Perfil", Icons.Filled.Person),
 }
 
-/** App inteiro. `tv`: trilho lateral e foco para o controle remoto; senão, barra inferior para o celular. */
+/** App inteiro. `tv`: abas no alto e foco para o controle remoto; senão, barra inferior para o celular. */
 @Composable
 fun IptvApp(tv: Boolean) {
     val context = LocalContext.current
@@ -227,45 +221,6 @@ private fun UpdateDialog(updater: AppUpdater) {
         if (s !is AppUpdater.State.Installing) BackHandler { updater.later() }
     }
 }
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun TvShell(tab: Tab, onTab: (Tab) -> Unit, content: @Composable () -> Unit) {
-    val requesters = remember { Tab.entries.associateWith { FocusRequester() } }
-    var open by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (open) 196.dp else RAIL, label = "rail")
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().padding(start = RAIL)) { content() }
-        if (Style.clock && tab != Tab.GUIDE) { // a Guia já mostra a hora e tem uma foto nesse canto
-            val now by rememberNow()
-            Text(hm(now), Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 32.dp).clip(RoundedCornerShape(8.dp)).background(Base.copy(alpha = 0.55f)).padding(horizontal = 9.dp, vertical = 3.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        }
-        Column(
-            Modifier.fillMaxHeight().width(width).zIndex(1f).background(Nav)
-                // ao entrar no trilho pelo controle, o foco vai para a aba aberta (não para o item mais próximo)
-                .onFocusChanged { open = it.hasFocus }
-                .focusProperties { enter = { requesters.getValue(tab) } }
-                .focusGroup()
-                .padding(vertical = 22.dp),
-        ) {
-            Box(Modifier.padding(start = 21.dp, bottom = 24.dp)) { Mark(30.dp) }
-            Tab.entries.forEach { t ->
-                if (t == Tab.PROFILE) Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(4.dp).height(24.dp).clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)).background(if (t == tab) Accent else Color.Transparent))
-                    FocusBox({ onTab(t) }, Modifier.padding(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 2.dp).fillMaxWidth(), RoundedCornerShape(12.dp), focusRequester = requesters.getValue(t), focusScale = 1f) { focused ->
-                        Row(Modifier.fillMaxWidth().background(if (focused) Surface2 else Color.Transparent).padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(t.icon, t.label, Modifier.size(22.dp), tint = if (t == tab) AccentText else if (focused) Fg else Muted)
-                            if (width > 130.dp) Text(t.label, Modifier.padding(start = 14.dp), color = if (t == tab || focused) Fg else Muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private val RAIL = 72.dp
 
 @Composable
 private fun PhoneShell(tab: Tab, onTab: (Tab) -> Unit, content: @Composable () -> Unit) {

@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -170,6 +171,7 @@ fun Programme.progress(now: Long) = ((now - start).toFloat() / (stop - start)).c
 /** Canal com o programa que está no ar. */
 @Composable
 fun LiveCard(c: LiveChannel, now: Long, saved: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = null, focusRequester: FocusRequester? = null, onLongClick: (() -> Unit)? = null, onFocus: (() -> Unit)? = null) {
+    if (LocalTv.current) { TvLiveCard(c, now, saved, onClick, modifier, width, focusRequester, onLongClick, onFocus); return }
     val p = c.at(now)
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         FocusBox(onClick, Modifier.fillMaxWidth().aspectRatio(16 / 9f), onLongClick = onLongClick, focusRequester = focusRequester, onFocus = onFocus) {
@@ -195,8 +197,8 @@ fun Poster(url: String?, name: String, modifier: Modifier = Modifier) {
 }
 
 fun cardWidth(tv: Boolean, kind: Kind): Dp = when {
-    kind == Kind.LIVE -> if (tv) (816 / (Style.columns - 2) - 8).dp else 236.dp
-    else -> if (tv) (816 / Style.columns - 18).dp else 118.dp
+    kind == Kind.LIVE -> if (tv) ((TV_WIDTH + 18) / (Style.columns - 2) - 18).dp else 236.dp
+    else -> if (tv) ((TV_WIDTH + 18) / Style.columns - 18).dp else 118.dp
 }
 
 @Composable
@@ -205,10 +207,11 @@ fun ItemCard(item: Item, saved: Boolean, onClick: () -> Unit, modifier: Modifier
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         FocusBox(onClick, Modifier.fillMaxWidth().aspectRatio(if (live) 16 / 9f else 2 / 3f), onLongClick = onLongClick, focusRequester = focusRequester, onFocus = onFocus) {
             if (live) ChannelLogo(item.name, item.poster, Modifier.fillMaxSize()) else Poster(item.poster, item.name, Modifier.fillMaxSize())
+            if (!live && item.episodes != null) Text("${item.episodes} episódios", Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).padding(top = 20.dp, bottom = 7.dp), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
             if (saved) Icon(Icons.Filled.Favorite, "Nos favoritos", tint = Accent, modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).size(17.dp))
         }
         Text(item.name, Modifier.padding(top = 8.dp), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(item.year?.toString(), item.episodes?.let { "$it episódios" }).joinToString(", ").ifEmpty { Repository.groupLabel(item.group) },
+        Text(item.year?.toString() ?: Repository.groupLabel(item.group),
             fontSize = 12.sp, lineHeight = 16.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

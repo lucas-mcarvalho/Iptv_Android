@@ -157,7 +157,7 @@ private fun LiveChannel.pick(t: Long, from: Long): Programme? {
 /** TV: o programa escolhido aparece no alto, com imagem e descrição. */
 @Composable
 private fun Preview(c: LiveChannel?, p: Programme?, now: Long) {
-    Row(Modifier.fillMaxWidth().height(182.dp).padding(start = pad(true), end = pad(true), top = 24.dp, bottom = 8.dp)) {
+    Row(Modifier.fillMaxWidth().height(164.dp).padding(start = pad(true), end = pad(true), top = 16.dp, bottom = 8.dp)) {
         Column(Modifier.weight(1f).padding(end = 28.dp)) {
             if (c != null && p != null) {
                 val on = p.start <= now && p.stop > now

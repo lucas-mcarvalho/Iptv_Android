@@ -147,8 +147,8 @@ fun thousands(n: Int) = "%,d".format(n).replace(',', '.')
 @Composable
 fun ScreenTitle(title: String, sub: String? = null) {
     val tv = LocalTv.current
-    Column(Modifier.padding(start = pad(tv), end = pad(tv), top = if (tv) 26.dp else 16.dp, bottom = 12.dp)) {
-        H(title, if (tv) 32 else 30)
+    Column(Modifier.padding(start = pad(tv), end = pad(tv), top = if (tv) 18.dp else 16.dp, bottom = 12.dp)) {
+        H(title, if (tv) 26 else 30)
         sub?.let { Text(it, Modifier.padding(top = 3.dp), color = Muted, fontSize = 13.sp) }
     }
 }
@@ -187,6 +187,7 @@ fun rememberCatalogVersion(repo: Repository): List<Int> {
 @Composable
 fun ChannelsScreen(actions: Actions, savedKeys: Set<String>, genre: String?, onGenre: (String?) -> Unit) {
     val tv = LocalTv.current
+    if (tv) { TvChannels(actions, savedKeys, genre, onGenre); return }
     val live by actions.repo.live.collectAsState()
     val now by rememberNow()
     val first = remember { FocusRequester() }
@@ -235,6 +236,18 @@ fun BrowseScreen(kind: Kind, actions: Actions, savedKeys: Set<String>) {
     val first = remember { FocusRequester() }
     val shown = group?.let { g -> groups.firstOrNull { it.grp == g }?.total } ?: total
     val label = KIND_LABEL.getValue(kind)
+    if (tv) {
+        Row(Modifier.fillMaxSize().padding(start = pad(true))) {
+            Categories(listOf(Category(null, "Todos", total)) + groups.map { Category(it.grp, Repository.groupLabel(it.grp), it.total) }, group, { group = it }, first = first)
+            if (paged.itemCount == 0 && paged.loadState.refresh is LoadState.NotLoading) Message("Nada por aqui", "As listas em uso não têm ${label.lowercase()}.")
+            else LazyVerticalGrid(
+                GridCells.Fixed(Style.columns - 1), Modifier.weight(1f).fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = pad(true), top = 16.dp, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) { items(paged.itemCount) { i -> paged[i]?.let { ItemCard(it, it.key in savedKeys, { actions.open(it) }, onLongClick = { actions.toggleSave(it, it.key !in savedKeys) }) } } }
+        }
+        InitialFocus(first, true)
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(label, "${thousands(shown)} ${label.lowercase()}${group?.let { " em ${Repository.groupLabel(it)}" } ?: ""}")
         LazyRow(contentPadding = PaddingValues(horizontal = pad(tv), vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
